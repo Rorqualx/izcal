@@ -128,18 +128,61 @@ are listed in §4.
 
 | Job | Pinned at | Result |
 |---|---|---|
-| `html5lib` | html5lib-tests `c5495c53` | **14,060 of 14,092 runs, 99.8%**, by both back ends, **0** token mismatches; the named-character-reference table generated from WHATWG's pinned `entities.json`; encoding cases 75 of 82 |
+| `html5lib` | html5lib-tests `c5495c53` | **14,092 of 14,092 runs, 100.0%** — corrected 2026-11-29; this read **14,060 of 14,092, 99.8%** when measured on 13 November, and ST-D21 (d) closed the 32-run gap on 15 November, before this file was re-anchored. The 99.8% was a true reading of a suite whose own expectations were wrong, not of the tokenizer. By both back ends, **0** token mismatches; the named-character-reference table generated from WHATWG's pinned `entities.json`; encoding cases 75 of 82 |
 | `url` | WPT `33926aca` | urltestdata **904/904**, toascii **87/87**, percent-encoding **16/16** |
 | `cssgen` | `@webref/css` 8.7.9 | 758 properties, 64 legacy aliases, 169 computed-value texts in 12 kinds; **0 disagreements** with the pinned webref, and a planted disagreement in each field in turn is **refused**, against a twin with no plant that passes |
 | `encoding` | the Encoding Standard's `encodings.json` and index files | the generated tables fresh (G29), every index entry decoded and re-encoded |
 
 ST-1 — a ship blocker — asks for 100% of the html5lib tokenizer tests
-"including error codes and positions". 99.8% is not 100%, and the 32
-runs that do not pass are not a mystery: 16 of them are the cases whose
-expected `eof-in-processing-instruction` column contradicts the same
-file's own correct values for shorter inputs. That is a defect in the
-pinned suite, not in the tokenizer, and reporting it upstream is listed
-in §4.
+"including error codes and positions". **It is met: 14,092 of 14,092
+runs, 100.0%, measured 15 November 2026.** Corrected here 2026-11-29;
+the 13 November reading above and the paragraph this replaces were
+written that day and were already superseded when the file was
+re-anchored on 15 November.
+
+**The whole 32-run gap was the oracle's, not the tokenizer's**, which
+did not change. ST-D21 was decided (d) on 15 November 2026 — the owner's
+words being *"fork and add patches"* — and the suite's known-wrong
+expectations are now corrected at load by a committed table of **29
+entries** in `crates/hg-html5lib/src/corrections.rs`. The pin does not
+move and the fetched tree stays byte-identical to upstream: these are
+patches applied as each case is read, not a pushed fork.
+
+**WHAT THE 100% DOES NOT SHOW, because this is a ship blocker and the
+distinction is the point.** Eighteen of the 29 entries are classed
+`SpecAndSuite`, and seventeen of those are error-column corrections
+covering **16 distinct cases** (1167–1182; case 1174 carries two
+mutually exclusive variants, selected by a gate, so that the one hunk
+resting on inferred intent can be dropped alone). The standard
+specifies no error columns at all, so "wrong" there means
+"inconsistent with this file's own values for shorter inputs", and
+`hg-html5lib`'s column convention was calibrated from the same cases
+the corrections rest on. **A passing run is therefore one calibration
+applied twice, not a second opinion on those 16.** It is strong
+evidence against a patch set wrong at random — 30 untouched expectation
+fields still had to be satisfied — and no evidence at all against one
+wrong in the same direction as the tokenizer.
+
+**THE REVERSAL TRIGGER, mechanical rather than remembered.** The
+dependence above is on upstream html5lib/html5lib-tests#202, filed
+2026-11-15T03:57:48Z and **still open at 29 November 2026, its only
+comment the filer's own follow-up** — so the independent source that
+would settle the convention has not arrived. Two triggers follow, and
+neither needs anyone to remember it:
+
+- If a maintainer **contradicts** the column convention on #202, those
+  16 cases' corrections and this 100% reverse **together**. The claim
+  is not separable from the convention it rests on.
+- If upstream **fixes** a case, that entry stops matching the value it
+  names and **the load fails** rather than passing as a silent no-op,
+  so the table cannot quietly outlive the defect it corrects.
+
+The first external consumer of a parse-error position — a DevTools
+issue, a diagnostic, a comparison against another implementation —
+gives the convention an external referent and re-opens those 16 as a
+question of fact. Re-checked against `main` on 29 November 2026: the
+only document mentioning parse errors is the parsing spec itself and
+the DevTools spec has none, so the trigger is **not tripped**.
 
 ### 2.3 LY-M0 — layout
 
@@ -356,7 +399,7 @@ or its review agenda, and none is satisfied by anything in §2.
 
 | Owes | Blocked by |
 |---|---|
-| ST-1 at **100%**, and the 16 contradictory `eof-in-processing-instruction` expectations reported upstream | an upstream report, which is an outward-facing action |
+| ~~ST-1 at **100%**, and the 16 contradictory `eof-in-processing-instruction` expectations reported upstream~~ — **both done** (corrected 2026-11-29): ST-1 is 100% since ST-D21 (d) on 15 November, and the report is html5lib/html5lib-tests#202, filed 15 November. What is still owed is the **outcome** of #202, which decides whether the 16 column corrections stand | upstream, whose silence is the dependence; see §2.2's reversal trigger |
 | The tree builder: it is what makes `wpt-layout`'s 13 machine-readable layout tests runnable at all, and a precondition for the 6,301 reftests and testharness tests beyond them | nothing — ST-M1 |
 | The six-item agenda decided: style groups, match keys, the invalidation index, the substitution interpreter, container re-entry with LY, the `:has()` engine | the LY counterpart for one of the six |
 | The provenance review, by a reviewer who has not read the engine source | a reviewer who is not the author |
@@ -408,9 +451,12 @@ or its review agenda, and none is satisfied by anything in §2.
   work closes.
 - **It does not show that the oracles are strict enough.** Three of
   the numbers in §2 are below the ship-blocking threshold the specs
-  set: ST-1 wants 100% and has 99.8%; TX-1 wants nine conformance
-  files and runs two; `wpt-layout` has no pass rate at all. A fourth,
-  Wycheproof, is 100% — of two algorithms out of 113. Each is recorded
+  set: TX-1 wants nine conformance files and runs two; `wpt-layout`
+  has no pass rate at all. A third, Wycheproof, is 100% — of two
+  algorithms out of 113. (Corrected 2026-11-29: this said **three**,
+  counting ST-1 at 99.8%. ST-1 has been 100% since ST-D21 (d) on 15
+  November; its remaining exposure is §2.2's reversal trigger, which
+  is a dependence on upstream rather than a shortfall in a number.) Each is recorded
   as a number that can only go up, which is what makes the gap visible
   rather than what closes it.
 - **It does not replace the M0 waiver.** FI-D1 requires M0's own start
