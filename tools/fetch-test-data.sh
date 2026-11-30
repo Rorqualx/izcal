@@ -76,6 +76,34 @@ sha256_of() {
 # So a set may declare `tree_sha256`: the identity is then the content,
 # the archive hash becomes a note rather than a gate, and a set without
 # a tree hash keeps the archive hash as its gate, unchanged.
+# The paths an archive DECLARES, in `./path` form, sorted, one per line.
+#
+# This exists because `tree_sha256_of` reads a tree on disk and a tree on disk
+# is not only what the archive put there. `wast-differential` runs
+# `make -C .../wasm-spec-<commit>/interpreter`, building the OCaml reference
+# interpreter INSIDE the unpacked tree: measured 2026-11-29, a fresh unpack of
+# the pinned archive holds 1,296 files and this machine's built tree holds
+# 1,846, so the content hash of the built tree (64d21bae...) is not the content
+# hash of the archive (705ca78a...). Without this restriction a content pin
+# holds for exactly one verification and fails on every later one, which is why
+# `wasm-spec` could not take a `tree_sha256` at all.
+#
+# The archive is the right oracle for "what did the archive contain" and it is
+# already here and already checked against its own pin. Nothing new is stored in
+# the tree, so the pinned hashes do not move and an existing cache needs no
+# refetch.
+#
+# Only `tar.gz` is restricted. `zip` and `file` sets are data drops that nothing
+# builds into, and a set whose format has no listing falls back to hashing the
+# whole tree -- the behaviour before this existed.
+archive_paths_of() {
+  # $1 archive, $2 strip count
+  tar -tzf "$1" \
+    | cut -d/ -f"$(( ${2:-1} + 1 ))"- \
+    | sed -e '/^$/d' -e 's|/$||' -e 's|^|./|' \
+    | LC_ALL=C sort -u
+}
+
 tree_sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then hasher="sha256sum"
   else hasher="shasum -a 256"; fi
@@ -96,17 +124,54 @@ tree_sha256_of() {
   # differently and the pin would otherwise be platform-dependent.
   # `.izcal-sha256` is excluded: it holds the archive pin, and hashing
   # it would make the content hash depend on the thing it replaces.
+  # $2, when given, is a file of allowed `./path` lines: anything on disk that
+  # the archive did not declare is dropped. The membership test is an awk hash
+  # lookup over whole lines -- exact, not a pattern match, and linear in the
+  # number of paths. Paths with SPACES survive it (measured: test262 has 1,
+  # wpt-css2 has 8). A path holding a control character would not survive it,
+  # and what catches that is the PIN failing -- the dropped path changes the
+  # hash. The allow-list builder additionally names such a path when it can see
+  # one, which for a newline it cannot, because the newline is that file's own
+  # line separator.
+  allow="${2:-}"
+  if [ -n "$allow" ]; then
+    # A HASH LOOKUP, not a pattern match. The first version of this used
+    # `grep -z -F -x -f`, which is O(paths x patterns) in BSD grep: `--check
+    # test262` went from 1.8 s to over 120 s on 57,203 paths against 59,320
+    # allowed ones, which is a worse cost than the defect. awk loads the
+    # allow-list into an array once and filters in a single pass.
+    #
+    # Lines, not NUL records, because macOS awk reads only the first record
+    # with `RS="\0"` -- measured. The NUL enumeration is converted and
+    # converted back, so a path with SPACES still reaches `xargs -0` whole;
+    # the printability guard where the allow-list is built is what makes
+    # line conversion safe.
+    keep_z() { tr '\0' '\n' | keep_n | tr '\n' '\0'; }
+    keep_n() { awk 'NR==FNR { a[$0] = 1; next } $0 in a' "$allow" -; }
+  else
+    keep_z() { cat; }
+    keep_n() { cat; }
+  fi
   # shellcheck disable=SC2086 # hasher is a command and its flags
   ( cd "$1" && {
       find . -type f ! -name .izcal-sha256 -print0 \
         | LC_ALL=C sort -z \
+        | keep_z \
         | xargs -0 $hasher \
         | awk '{ h = $1; $1 = ""; sub(/^ +/, ""); print "f " h " " $0 }'
       find . -type f -perm -u+x ! -name .izcal-sha256 \
         | LC_ALL=C sort \
+        | keep_n \
         | sed 's/^/x /'
-      find . -type l -exec sh -c 'for p; do printf "l %s -> %s\n" "$p" "$(readlink "$p")"; done' _ {} + \
-        | LC_ALL=C sort
+      # The path is filtered BEFORE the line is formatted. Filtering after
+      # would compare `l ./p -> t` against the allowed bare path `./p` and
+      # drop every symlink -- which it did, and the no-op check below is what
+      # caught it: restricting a FRESH unpack must not change its hash, and
+      # it did, by exactly the one symlink this set has.
+      find . -type l \
+        | LC_ALL=C sort \
+        | keep_n \
+        | while IFS= read -r p; do printf 'l %s -> %s\n' "$p" "$(readlink "$p")"; done
     } | $hasher | awk '{print $1}' )
 }
 
@@ -132,6 +197,55 @@ for name in "${names[@]}"; do
   archive="$CACHE/archives/$name-$commit.$ext"
   tree="$CACHE/$name-$commit"
 
+  # The allow-list restricting the content hash to what the archive declared.
+  # Built only when this set pins its content AND the format has a listing; a
+  # set without it hashes the whole tree, exactly as before this existed.
+  allowfile=""
+  if [ -n "$want_tree" ] && [ "$format" = "tar.gz" ] && [ -f "$archive" ]; then
+    allowfile="$CACHE/archives/.$name-$commit.allow"
+    # Reused when it is newer than the archive it describes. The archive is
+    # immutable -- it is pinned by hash and a refetch replaces it, which makes
+    # the replacement newer -- so its member list is immutable too. Listing it
+    # every run cost 3-5 s on test262's 59,320 members, against 1.8 s for the
+    # whole check before any of this; caching takes that back.
+    if [ ! -f "$allowfile" ] || [ "$archive" -nt "$allowfile" ]; then
+      archive_paths_of "$archive" "${strip:-1}" > "$allowfile"
+    fi
+    # WHAT PROTECTS THE PIN IS THE PIN. If a path is mangled here it drops out
+    # of the allowed set, the restricted hash loses that file, and the check
+    # FAILS -- loudly, by mismatch. That is the guarantee; the message below is
+    # only a better error for the cases it can actually see.
+    #
+    # AND IT CANNOT SEE THE CASE IT WAS FIRST WRITTEN FOR. A newline inside a
+    # path IS the line separator in this file, so by the time the list exists
+    # the newline has become a line break and no pattern can find it. GNU
+    # `tar -t` also escapes control characters by default, so a literal tab may
+    # never reach here at all. An earlier version of this comment said such
+    # paths were "refused loudly"; that was wrong, and the hash mismatch is what
+    # actually catches them.
+    #
+    # `[[:cntrl:]]`, NOT `[^[:print:]]`: the latter is implementation and locale
+    # dependent above 0x7F. Measured 2026-11-29 -- BSD grep under `LC_ALL=C` on
+    # this Mac ACCEPTS a UTF-8 path, while GNU grep in the C locale treats bytes
+    # >= 0x80 as non-printable and would refuse one. That version would have
+    # passed here and refused in CI, on a set like WPT that carries many UTF-8
+    # paths. `[[:cntrl:]]` is 0x00-0x1F and 0x7F on both; a space or a UTF-8
+    # path passes and is filtered correctly.
+    # Piped through `cat -v`. The line being printed comes from an UNTRUSTED
+    # archive and holds a control character by definition, so echoing it raw
+    # would put an ESC or CR straight into a terminal or a CI log, where it can
+    # forge or erase surrounding output. The guard for a hostile path must not
+    # itself be the way that path reaches a log.
+    bad=$(LC_ALL=C grep -n -m1 '[[:cntrl:]]' "$allowfile" 2>/dev/null | cat -v || true)
+    if [ -n "$bad" ]; then
+      rm -f "$allowfile"
+      echo "fetch-test-data.sh: $name: a path in $archive holds a control" >&2
+      echo "                    character, so the allow-list line is not the" >&2
+      echo "                    path: $bad" >&2
+      exit 2
+    fi
+  fi
+
   if [ "$CHECK" = 1 ]; then
     if [ ! -f "$archive" ]; then echo "MISSING $name: $archive"; status=1; continue; fi
     got=$(sha256_of "$archive")
@@ -145,7 +259,7 @@ for name in "${names[@]}"; do
       if [ ! -d "$tree" ]; then
         echo "MISSING $name: $tree"; status=1; continue
       fi
-      got_tree=$(tree_sha256_of "$tree")
+      got_tree=$(tree_sha256_of "$tree" "$allowfile")
       if [ "$got_tree" != "$want_tree" ]; then
         echo "BAD     $name: tree_sha256 $got_tree, pinned $want_tree"; status=1; continue
       fi
@@ -178,7 +292,7 @@ for name in "${names[@]}"; do
 
   if [ -f "$tree/.izcal-sha256" ] \
      && { [ "$(cat "$tree/.izcal-sha256")" = "$want" ] \
-          || { [ -n "$want_tree" ] && [ "$(tree_sha256_of "$tree")" = "$want_tree" ]; }; }; then
+          || { [ -n "$want_tree" ] && [ "$(tree_sha256_of "$tree" "$allowfile")" = "$want_tree" ]; }; }; then
     echo "OK      $name $commit $tree"
     continue
   fi
@@ -214,7 +328,7 @@ for name in "${names[@]}"; do
     file) cp "$archive" "$tmp/${url##*/}" ;;
   esac
   if [ -n "$want_tree" ]; then
-    got_tree=$(tree_sha256_of "$tmp")
+    got_tree=$(tree_sha256_of "$tmp" "$allowfile")
     if [ "$got_tree" != "$want_tree" ]; then
       rm -rf "$tmp"
       # The cached archive produced a tree that is not the pinned one,
