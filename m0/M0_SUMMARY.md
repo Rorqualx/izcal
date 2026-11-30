@@ -63,3 +63,46 @@ Combined results of milestone M0 on macOS arm64 (this Mac), Linux x86-64 (huey) 
 | Mac `m0/` | About 2 GB, plus the DRM spike |
 | huey `~/hgba-m0` | About 15 GB, of which roughly 7 GB of test and probe build folders can be deleted |
 | Laptop `C:\hgba-m0` | About 16 GB at M0's end. **Gone as of 17 October 2026**: the laptop was reinstalled on 16 October (C: now has 1.6 TB free, Rust is not installed). The Windows fork branch can be rebuilt from the Mac fork, and the Windows results and logs copied to `m0/windows/` survive |
+
+## The toolchain this build depends on, and what breaks it
+
+Recorded 2026-11-29 because none of it was written down and one piece of it is a
+symlink into a cache outside this repository.
+
+**`m0/tools/pybin/` is two symlinks, not two binaries.** `m0/scripts/env.sh`
+puts them first on `PATH` and sets `PYTHON`, with the reason in its own comment —
+the system `python3` on the build Mac is x86_64 and the build needs arm64:
+
+    python  -> ~/.local/share/uv/python/cpython-3.12.11-macos-aarch64-none/bin/python3
+    python3 -> (the same target)
+
+**So the M0 build's interpreter lives in a uv cache that nothing inventories.**
+`uv python uninstall cpython-3.12.11`, or any uv cache prune, breaks this build
+**without touching this build** — the symlinks remain and resolve to nothing. The
+failure would surface as whatever the first `python3` invocation happens to do,
+not as a missing interpreter, which is the expensive kind of breakage.
+
+This is the same class as the Linux compiler that disappeared: a build pinned to
+a thing outside the repo, with nothing recording the dependency in either
+direction.
+
+**Where this note can and cannot help.** It tells a reader of *this repository*.
+It cannot reach somebody running `uv python uninstall`, who is by definition not
+thinking about izcal and will not be reading M0's summary. Two things would
+actually intercept that, and neither is a documentation change:
+
+1. **A rule in a global PreToolUse hook** that warns when a command matches
+   `uv python uninstall` or `uv cache prune`. This machine already gates Bash
+   commands that way — `~/.claude/hooks/` carries `enforce-ast-grep.py` and
+   `artifact-local-only.py`, both registered for every session — so the mechanism
+   exists and the rule would meet the command itself rather than hoping someone
+   read a file. It is a settings change and therefore the owner's to make.
+2. **A precondition in `m0/scripts/env.sh`** that resolves `$PYTHON` and fails
+   with "the uv interpreter this build pins is gone: reinstall
+   cpython-3.12.11-macos-aarch64-none" instead of letting the build proceed into
+   a confusing failure. That is a behaviour change to a build script and is not
+   part of this note.
+
+Until one of those exists, the honest statement is that this dependency is
+**recorded but not protected**, and the record is in the place that cannot reach
+the person who would break it.
