@@ -33,6 +33,27 @@ date = "2026-10-29"
 licence = "BSD-3-Clause"
 url = "https://codeload.github.com/tc39/test262/tar.gz/91c70759363c46557b694792bf34a2551a7af5ba"
 sha256 = "9869ee47ade3ed1f4d08c06e1b9a7c7e84391394575e2267064335917decb903"
+# A codeload archive is not a stable identity for a commit (see the note on
+# `tree_sha256_of` in tools/fetch-test-data.sh), so the content is the pin and
+# the archive hash above becomes a note. Declared 2026-11-29 under the owner's
+# answer to TREEPIN-1, which took `test262` and `wasm-spec` and held `html5lib`.
+#
+# COST, measured before this became normal: `--check test262` goes from 0.03 s
+# to 1.8 s warm (4.19 s on the first, cold run) -- 57,203 files, 240 MB, 5 runs
+# each, 2026-11-29, this Mac, arm64. That is about 60x, and it is paid on every
+# verification of this set. It is affordable here because `test262` is fetched
+# by no CI job: `grep -rn 'fetch-test-data.sh.*test262'` over this repo matches
+# nothing, and hg-test262 reads IZCAL_TEST_DATA at run time, so the cost falls
+# on manual fetches only. That is a reading from one host on one date, not a
+# budget: re-measure before quoting it, and re-judge it if a CI job ever fetches
+# this set.
+#
+# `wasm-spec` was in the same answer and is deliberately NOT pinned this way:
+# the `wast-differential` job runs `make` INSIDE the unpacked tree, so the built
+# interpreter and its 23 MB `_build` become part of the tree and the content hash
+# stops matching a fresh unpack. Measured: a fresh unpack of the pinned archive
+# is 705ca78a..., this machine's built tree is 64d21bae....
+tree_sha256 = "ed4ad7fc2de9081ca058e0568d2347d5e6313feb2de51065422f92da4ed9d3fa"
 strip = "1"
 
 [engine262]
@@ -118,6 +139,24 @@ date = "2026-11-12"
 licence = "MIT"
 url = "https://codeload.github.com/html5lib/html5lib-tests/tar.gz/c5495c539ca8a79c3c5107f5f14010bcff9a35d5"
 sha256 = "b900a3c3c4b942498a8d272aebef3c113b81b2f5c4ba36eb0333a642e937f622"
+# The content is the pin and the archive hash above becomes a note, because a
+# codeload archive is not a stable identity for a commit (see `tree_sha256_of`
+# in tools/fetch-test-data.sh). Declared 2026-11-29 under the owner's answer to
+# TREEPIN-2: this is the set whose CI job feeds ST-1, a ship blocker, so it is
+# the one whose silent breakage would cost most.
+#
+# COST, measured before this became normal: `--check html5lib` goes from 0.02 s
+# to 0.03 s -- about 10 ms, 50 files, 1.8 MB, 5 runs each, 2026-11-29, this Mac,
+# arm64. Negligible here only because the tree is small; the same mechanism costs
+# 1.8 s on `test262`'s 57,203 files. A reading from one host on one date, not a
+# budget: re-measure before quoting it.
+#
+# The pinned value was computed from a FRESH unpack of the pin-verified archive
+# and cross-checked against this machine's cached tree -- both 3b00f3db..., so
+# the cached tree has not drifted. That check is not ceremony: `wasm-spec` FAILED
+# it (fresh 705ca78a..., cached 64d21bae...) because its CI job runs `make`
+# inside the unpacked tree, which is why that set is deliberately not pinned.
+tree_sha256 = "3b00f3dbefc769df6a62daf57bf1250ba9bcf4ee26a1c3bae7162f16f652f7a1"
 strip = "1"
 
 # WHATWG HTML's named character reference table, 2,231 entries — the
