@@ -43,6 +43,21 @@
 //!   applied twice, not two derivations meeting. If that shared
 //!   convention is wrong, these sixteen entries are wrong with it and
 //!   the suite still reports 100%.
+//!
+//!   **Sixteen is the count of cases, not of entries.** Cases 1167-1182
+//!   are sixteen, and they carry **seventeen** [`Field::ErrorCol`]
+//!   entries, because 1174's column is corrected twice -- once under
+//!   each [`Gate`], since the column that case needs depends on whether
+//!   [`SERIES_INFERRED`] is applied. Table-wide the counts are 29
+//!   entries: by class 9 [`Class::LintProven`], 18
+//!   [`Class::SpecAndSuite`], 2 [`Class::SeriesInferred`]; by field 10
+//!   [`Field::Input`], 18 [`Field::ErrorCol`], 1
+//!   [`Field::Description`]; by gate 25 [`Gate::Always`], 3
+//!   [`Gate::WithSeriesInferred`], 1 [`Gate::WithoutSeriesInferred`].
+//!   [`Class::SpecAndSuite`]'s 18 cover 17 cases -- the sixteen here
+//!   plus one outside the series. Counting `Correction {` reports 30,
+//!   because the struct definition matches its own initialisers; the
+//!   numbers above come from parsing the entries.
 //! - [`Class::SeriesInferred`] — case 1174's stray `?`. Weaker, because
 //!   nothing in the file contradicts itself: it is an argument about
 //!   intent. It is gated by [`SERIES_INFERRED`] so it can be dropped
