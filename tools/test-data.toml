@@ -33,6 +33,30 @@ date = "2026-10-29"
 licence = "BSD-3-Clause"
 url = "https://codeload.github.com/tc39/test262/tar.gz/91c70759363c46557b694792bf34a2551a7af5ba"
 sha256 = "9869ee47ade3ed1f4d08c06e1b9a7c7e84391394575e2267064335917decb903"
+# A codeload archive is not a stable identity for a commit (see the note on
+# `tree_sha256_of` in tools/fetch-test-data.sh), so the content is the pin and
+# the archive hash above becomes a note. Declared 2026-11-29 under the owner's
+# answer to TREEPIN-1, which took `test262` and `wasm-spec` and held `html5lib`.
+#
+# COST, measured before this became normal: `--check test262` goes from 0.03 s
+# to 1.8 s warm (4.19 s on the first, cold run) -- 57,203 files, 240 MB, 5 runs
+# each, 2026-11-29, this Mac, arm64. That is about 60x, and it is paid on every
+# verification of this set. It is affordable here because `test262` is fetched
+# by no CI job: `grep -rn 'fetch-test-data.sh.*test262'` over this repo matches
+# nothing, and hg-test262 reads IZCAL_TEST_DATA at run time, so the cost falls
+# on manual fetches only. That is a reading from one host on one date, not a
+# budget: re-measure before quoting it, and re-judge it if a CI job ever fetches
+# this set.
+#
+# `wasm-spec` was in the same answer and could NOT be pinned when this was
+# written, because the `wast-differential` job runs `make` INSIDE the unpacked
+# tree: the built interpreter and its 23 MB `_build` joined the content and the
+# hash stopped matching a fresh unpack (fresh 705ca78a..., built 64d21bae...).
+# **That is fixed and `wasm-spec` is pinned**: under TREEPIN-3 (a),
+# `tree_sha256_of` restricts itself to the paths the archive declares, so a build
+# in the tree is invisible to the hash. Verified both ways against one pin --
+# the 1,296-file fresh unpack and the 1,846-file built tree both verify.
+tree_sha256 = "ed4ad7fc2de9081ca058e0568d2347d5e6313feb2de51065422f92da4ed9d3fa"
 strip = "1"
 
 [engine262]
@@ -64,6 +88,22 @@ date = "2026-11-10"
 licence = "Apache-2.0"
 url = "https://codeload.github.com/WebAssembly/spec/tar.gz/943c5df07e84f11d2b83078964df5812530afbd2"
 sha256 = "b929c744276668db60aa53492607af39c570d03cb5fc4eb342829dbc992a9ac8"
+# The content is the pin. Declared 2026-11-29 under TREEPIN-3 (a), which is what
+# made it possible: `wast-differential` runs `make` inside this unpacked tree, so
+# the built interpreter and its 23 MB `_build` would otherwise join the content
+# and break the pin on the second verification. `tree_sha256_of` now restricts
+# itself to the paths the archive declares, so a build in the tree is invisible
+# to the hash.
+#
+# COST, measured 2026-11-29 on this Mac, arm64: `--check wasm-spec` 0.03 s ->
+# 0.11 s warm (0.30 s on the run that builds the archive's member list, which is
+# cached next to the archive because a pinned archive is immutable). 1,439
+# archive members, 1,296 files unpacked, against 1,846 on disk after a build.
+# TREEPIN-3's restriction is close to free once that list exists: test262's
+# `--check` is 1.84 s warm, the same as before the restriction existed, against
+# 3.65 s on the run that lists its 59,320 members. A reading from one host on one
+# date, not a budget.
+tree_sha256 = "705ca78af32a161afffac276f8e4123fc70b9ce40e23dd4cd5f63e43a878a26a"
 strip = "1"
 
 # Unicode 18.0.0, the version the fonts and text spec's TX-M0 names. The
@@ -118,6 +158,26 @@ date = "2026-11-12"
 licence = "MIT"
 url = "https://codeload.github.com/html5lib/html5lib-tests/tar.gz/c5495c539ca8a79c3c5107f5f14010bcff9a35d5"
 sha256 = "b900a3c3c4b942498a8d272aebef3c113b81b2f5c4ba36eb0333a642e937f622"
+# The content is the pin and the archive hash above becomes a note, because a
+# codeload archive is not a stable identity for a commit (see `tree_sha256_of`
+# in tools/fetch-test-data.sh). Declared 2026-11-29 under the owner's answer to
+# TREEPIN-2: this is the set whose CI job feeds ST-1, a ship blocker, so it is
+# the one whose silent breakage would cost most.
+#
+# COST, measured before this became normal: `--check html5lib` goes from 0.02 s
+# to 0.03 s -- about 10 ms, 50 files, 1.8 MB, 5 runs each, 2026-11-29, this Mac,
+# arm64. Negligible here only because the tree is small; the same mechanism costs
+# 1.8 s on `test262`'s 57,203 files. A reading from one host on one date, not a
+# budget: re-measure before quoting it.
+#
+# The pinned value was computed from a FRESH unpack of the pin-verified archive
+# and cross-checked against this machine's cached tree -- both 3b00f3db..., so
+# the cached tree has not drifted. That check is not ceremony: `wasm-spec` FAILED
+# it (fresh 705ca78a..., cached 64d21bae...) because its CI job runs `make`
+# inside the unpacked tree. That failure is what produced TREEPIN-3 (a), which
+# fixed the class rather than the set: the content hash now covers only the paths
+# the archive declares, and `wasm-spec` carries a pin too.
+tree_sha256 = "3b00f3dbefc769df6a62daf57bf1250ba9bcf4ee26a1c3bae7162f16f652f7a1"
 strip = "1"
 
 # WHATWG HTML's named character reference table, 2,231 entries — the
