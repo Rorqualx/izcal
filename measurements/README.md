@@ -26,6 +26,10 @@ Then the M1/M2/M3 waves each spec defines; C-6R's reversal trigger fires on the 
 
 `agentic/` holds the recorded agentic-usage rows — tokens, tool calls and wall time per activity class (I implementation, V review) — the data the reversal trigger compares against Ledger B's envelope. The first rows are `agentic/2026-10-21-spec-authoring.md` (the spec-authoring session itself). Every future agentic batch appends its own dated file; when two consecutive components measure outside the envelope on the same side, C-6R reopens and the class ranges are restated from these files, not from the literature.
 
+## CI infrastructure measurements
+
+`ci/` holds dated measurements of the build and CI estate itself rather than of the engine — the first is `ci/2026-12-04-runner-starvation.md`, the hosted-runner starvation rate on `main` and the threshold at which the `gate` job's retry is committed to being built. These are measurements of a dependency we do not own, so they state what they cannot establish as carefully as what they can.
+
 ## Rules
 
 - A measurement that contradicts a † threshold does not silently change it: the spec's own reversal trigger decides, and the owner's decision log records it.
