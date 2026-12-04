@@ -692,3 +692,163 @@ jobs:
           mon=$!
           trap 'kill "$mon"' EXIT
           KANI_PACKAGES='${{ matrix.pkg }}' tools/kani.sh
+
+  # --- gate: one required context standing for the 18 fast checks -------------
+  # Decided by the repository owner on 3 December 2026. Branch protection
+  # required 4
+  # of this workflow's 32 contexts -- `checks` and clippy's three legs -- so
+  # the ordinary test suite, every oracle and every conformance run could fail
+  # and a pull request still merge. Requiring all 18 fast contexts by name
+  # would move the list into the protection record, where it has to be edited
+  # by hand on every matrix change and nothing checks it; requiring this one
+  # job instead keeps the list in the repository, where `gatecover` in
+  # tools/checks.sh compares it against the workflow's own jobs.
+  #
+  # The 9 kani legs and miri are deliberately NOT here: at a median 72.1 min
+  # they cannot block a repo where 52% of consecutive merges arrive closer
+  # together than that. `advisory-alarm` below watches them on main instead.
+  #
+  # `if: always()` is load-bearing, not tidiness. Without it this job is
+  # SKIPPED whenever a dependency fails, and GitHub counts a skipped required
+  # check as SATISFIED -- the gate would report success in exactly the case it
+  # exists to catch.
+  #
+  # Three outcomes stay distinct, because collapsing them is how a gate lies.
+  # A job that FAILED returned a verdict. A job that was CANCELLED or SKIPPED
+  # never ran and returned nothing: that is an abstention, not a pass. Both
+  # block -- a check that did not run is not a check that passed -- but they
+  # are reported separately, because starvation is fixed by re-running and a
+  # failure by changing the code. Starvation is not hypothetical here: the
+  # push run for 54f2672 on main had `clippy (macos-15)` and
+  # `raster-ref (macos-15)` cancelled with zero steps, never scheduled.
+  gate:
+    name: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    if: always()
+    # Every fast job, and only fast jobs. `gatecover` fails the build if this
+    # list and the workflow's jobs disagree, so a new job cannot be added
+    # without either joining the gate or being named advisory on purpose.
+    needs:
+      - cssgen
+      - encoding
+      - html5lib
+      - js-oracle
+      - layout-contract
+      - net-contract
+      - raster-ref
+      - style-reference
+      - test
+      - tx-1
+      - url
+      - wast
+      - wast-differential
+      - wpt-layout
+      - wycheproof
+    steps:
+      - name: Verdict
+        env:
+          # The dependencies' results, taken from `needs` itself rather than
+          # listed again here, so this step cannot drift from the list above.
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$NEEDS_JSON" | jq -r 'to_entries[] | "\(.key) \(.value.result)"' | sort > results.txt
+          total=$(wc -l < results.txt | tr -d ' ')
+          if [ "$total" -eq 0 ]; then
+            echo "::error::gate had no dependency results to read; the gate cannot report a verdict"
+            exit 1
+          fi
+          awk '$2 == "success"   {print $1}' results.txt > passed.txt
+          awk '$2 == "failure"   {print $1}' results.txt > failed.txt
+          awk '$2 != "success" && $2 != "failure" {print $1" ("$2")"}' results.txt > absent.txt
+          echo "gate: $total fast checks; $(wc -l < passed.txt | tr -d ' ') passed, $(wc -l < failed.txt | tr -d ' ') failed, $(wc -l < absent.txt | tr -d ' ') never reported"
+          rc=0
+          if [ -s failed.txt ]; then
+            echo "::error::these fast checks FAILED -- they ran and returned a verdict: $(tr '\n' ' ' < failed.txt)"
+            rc=1
+          fi
+          if [ -s absent.txt ]; then
+            echo "::error::these fast checks NEVER REPORTED -- cancelled or skipped, so nothing was measured; re-run them rather than looking for a cause in the code: $(tr '\n' ' ' < absent.txt)"
+            rc=1
+          fi
+          [ "$rc" -eq 0 ] && echo "gate: all $total fast checks passed"
+          exit "$rc"
+
+  # --- advisory-alarm: kani and miri are advisory, but not unwatched ----------
+  # The other half of that decision. These two already run on every push to
+  # main -- what was missing is anyone being told when they fail, which is why
+  # a kani or miri regression could sit on main unnoticed. This job turns that
+  # silence into an issue.
+  #
+  # It does NOT open an issue when a leg was cancelled or skipped, only when
+  # one reported a failure. A cancelled leg measured nothing, and an issue
+  # saying "kani failed" about a job that never started is a false alarm --
+  # and an alarm that cries wolf is an alarm that gets filtered. Starvation
+  # still fails this job, so main's run goes red and says why; it just does
+  # not manufacture a finding out of an abstention.
+  advisory-alarm:
+    name: advisory-alarm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # Only after a push to main. On a pull request these two are advisory by
+    # design and the author is already looking at the run.
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs:
+      - kani
+      - miri
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Tell someone
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # `gh` resolves the repository from GH_REPO or a git remote, and never
+          # from GITHUB_REPOSITORY. This job has no checkout step, so without
+          # this line every `gh` call here fails and the alarm files nothing
+          # while the run still goes red -- silence that looks like noise.
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$NEEDS_JSON" | jq -r 'to_entries[] | "\(.key) \(.value.result)"' | sort > adv.txt
+          cat adv.txt
+          failed=$(awk '$2 == "failure" {print $1}' adv.txt | tr '\n' ' ' | sed 's/ $//')
+          absent=$(awk '$2 != "success" && $2 != "failure" {print $1" ("$2")"}' adv.txt | tr '\n' ' ' | sed 's/ $//')
+          if [ -n "$failed" ]; then
+            title="advisory checks failed on main at ${SHA:0:12}: $failed"
+            # One issue per commit, not one per re-run. A query that FAILS is
+            # not a query that found nothing: treat it as unknown and stop,
+            # rather than filing a duplicate on the strength of an error.
+            if ! existing=$(gh issue list --state open --search "${SHA:0:12} in:title" --json number -q '.[].number'); then
+              echo "::error::could not list existing issues, so it is unknown whether one already names ${SHA:0:12}; not filing, to avoid a duplicate. The advisory failure above is real: $failed"
+              exit 1
+            fi
+            if [ -n "$existing" ]; then
+              echo "an open issue already names ${SHA:0:12}; not filing a second"
+            else
+              printf '%s\n' \
+                "\`$failed\` failed on a push to \`main\`." \
+                "" \
+                "These checks are advisory by the gating decision of 3 December 2026:" \
+                "they are not required" \
+                "to merge, because at a median 72.1 minutes they would block a repository" \
+                "where 52% of consecutive merges arrive closer together than that. The" \
+                "trade recorded in that decision is that a failure reaches main first and" \
+                "this issue is how anyone finds out." \
+                "" \
+                "Commit: $SHA" \
+                "Run: $RUN_URL" \
+                > body.md
+              gh issue create --title "$title" --body-file body.md
+            fi
+            exit 1
+          fi
+          if [ -n "$absent" ]; then
+            echo "::error::advisory checks never reported on main, so main is unwatched for this commit: $absent. No issue filed -- nothing was measured, so there is no finding to report. Re-run them."
+            exit 1
+          fi
+          echo "advisory-alarm: kani and miri both passed on main"

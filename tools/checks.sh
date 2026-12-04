@@ -13,7 +13,7 @@
 #   IZCAL_REVIEW_MAX_LINES=4000      diff lines sent to the review
 #
 # Checks: conflict, size, binary, secrets, rustfmt, shellcheck, actionlint,
-#         kanipkgs, refusals, mutants, tokenaudit, mdlinks, revision,
+#         kanipkgs, gatecover, refusals, mutants, tokenaudit, mdlinks, revision,
 #         anchors, provenance, security, graph, review.
 # Bash 3.2 compatible (macOS /bin/bash).
 
@@ -225,6 +225,49 @@ if ! skipped kanipkgs; then
       diff <(echo "$from_wf") <(echo "$from_sh") | sed 's/^</  only in the workflow: /;s/^>/  only in kani.sh: /' | indent
     else
       ok "kanipkgs ($(echo "$from_sh" | wc -l | tr -d ' ') packages)"
+    fi
+  fi
+fi
+
+# --- gatecover: the `gate` job covers every fast job in the workflow ---------
+# The gating decision of 3 December 2026 made one job, `gate`, the required
+# context standing for the
+# fast checks, so branch protection no longer names them one by one. That moves
+# the list into checks.yml -- and makes a new job's omission silent in the
+# direction that matters: a fast job left out of `gate`'s `needs` still runs,
+# still goes red, and still cannot block a merge. That is the under-reporting
+# the decision set out to end, so compare the two lists on every commit.
+#
+# A job that should NOT gate belongs in ADVISORY below, which is a deliberate
+# edit to this file rather than an omission in a YAML list.
+if ! skipped gatecover; then
+  wf=.github/workflows/checks.yml
+  if [ ! -f "$wf" ]; then
+    ok "gatecover (no workflow)"
+  else
+    # kani and miri are advisory by the decision; the rest are the gate's own
+    # scaffolding or already required contexts in their own right.
+    ADVISORY="checks clippy kani miri gate advisory-alarm"
+    # every job key in the workflow
+    all_jobs=$(sed -n '/^jobs:$/,$p' "$wf" | sed -n 's/^  \([a-z0-9][a-z0-9-]*\):$/\1/p' | sort -u)
+    # what the gate claims to cover
+    from_gate=$(sed -n '/^  gate:$/,/^  [a-z0-9-]*:$/p' "$wf" | sed -n 's/^      - \([a-z0-9][a-z0-9-]*\)$/\1/p' | sort -u)
+    # what it should cover: every job that is not advisory
+    expected=$(for j in $all_jobs; do
+                 keep=1
+                 for a in $ADVISORY; do [ "$j" = "$a" ] && keep=0; done
+                 [ "$keep" = 1 ] && echo "$j"
+               done | sort -u)
+    if [ -z "$all_jobs" ] || [ -z "$from_gate" ]; then
+      fail gatecover
+      echo "could not read both lists (jobs: $(echo "$all_jobs" | tr '\n' ' '); gate needs: $(echo "$from_gate" | tr '\n' ' '))" | indent
+    elif [ "$from_gate" != "$expected" ]; then
+      fail gatecover
+      echo "the gate job and the workflow's jobs disagree:" | indent
+      diff <(echo "$expected") <(echo "$from_gate") \
+        | sed 's/^</  runs but does not gate (add to gate.needs, or to ADVISORY in checks.sh): /;s/^>/  gated but no such job: /' | indent
+    else
+      ok "gatecover ($(echo "$from_gate" | wc -l | tr -d ' ') fast jobs gated)"
     fi
   fi
 fi
