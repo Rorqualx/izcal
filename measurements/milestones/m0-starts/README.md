@@ -17,8 +17,22 @@ and NW-M0 start."* `measurements/milestones/m1-exit/README.md` recorded
 it as the one clause of seven that did not hold, and said why the
 clause could not be settled even in principle: **the row never said what
 "start" means.** Stage 1 §8.1a now defines it, in five clauses that
-turn on artefacts in the tree, and `hg-graph-lint --started` evaluates
-them on every pull request.
+turn on artefacts in the tree, and `crates/hg-graph-lint`'s `started`
+rule evaluates them on every pull request, inside the existing `graph`
+check (`tools/checks.sh`).
+
+**`--started` is not that gate, and this document used to say it was.**
+`hg-graph-lint --started` prints the five-by-five matrix *instead of
+running the rules* and **always exits 0** — `crates/hg-graph-lint/src/main.rs`
+says so in its own words, "it is a report, not a gate", and the matrix
+arm returns `ExitCode::SUCCESS` unconditionally. `tools/checks.sh` never
+passes `--started`; the gate is the default lint, which
+`tools/checks.sh`'s `graph` check runs and whose exit status CI reads.
+The rule and the report share `started.rs`'s `status()`, so the matrix
+is a faithful *picture* of what the gate would
+say — which is why the wrong attribution was easy to make and survived
+three amendments. It was still wrong: as written, it named a command that
+cannot fail as the thing that fails CI.
 
 This document is the evidence for that rule's answer, and it is also
 **clause 5's own artefact** — the interlock table, in one place, is
@@ -34,10 +48,17 @@ This document is the evidence for that rule's answer, and it is also
 | **GR-M0** | + | + | + | + | + | **yes** |
 | **NW-M0** | + | + | + | + | + | **yes** |
 
-**All five have started, so clause 4 of M1's exit holds.** It is
-checked by `hg-graph-lint --started` on every pull request, not by this
-document; what this document does is show the artefact behind each `+`
-so that the rule can be audited rather than trusted.
+**All five have started, so clause 4 of M1's exit holds** — as the
+`started` rule defines holding, which is weaker than §8.1a's prose and
+is set out in §1a. It is checked by that rule inside the `graph` check on
+every pull request, not by this document and not by `--started`; what
+this document does is show the artefact behind each `+` so that the rule
+can be audited rather than trusted.
+
+**Read the twenty-five `+` marks above as sixteen facts, not
+twenty-five.** Five of the columns cannot fail independently and five
+more are one fact repeated. §1a is the accounting, and it does not change
+any verdict in the table: it changes what a verdict is worth.
 
 Two things are worth stating before the evidence, because they are the
 easiest things to misread in it.
@@ -61,11 +82,11 @@ Stage 1 §8.1a's five clauses, and the artefact each turns on:
 
 | # | Clause | Artefact | Checked by |
 |---|---|---|---|
-| 1 | **Crates exist** | every crate the M0 row names is a workspace member with a `tools/tiers.toml` row | `hg-graph-lint --started`, against the resolved graph |
-| 2 | **Its generator or contract type compiles** | the crate the rest of the track generates from or builds on | membership, plus the generator's own freshness test (G29) |
-| 3 | **One oracle runs in CI** | a named job in `.github/workflows/checks.yml`, on data pinned by SHA-256 in `tools/test-data.toml` | the job's presence, and the recorded number in the crate |
-| 4 | **Its design review is open with its agenda fixed** | `research_notes/<track>-M0 design review/README.md` | the file exists |
-| 5 | **Its cross-track obligations are recorded** | one interlock table | the file exists — §3 of this document |
+| 1 | **Crates exist** | every crate the M0 row names is a workspace member with a `tools/tiers.toml` row | the `started` rule, against the resolved graph and `tools/tiers.toml` |
+| 2 | **Its generator or contract type compiles** | the crate the rest of the track generates from or builds on | **membership only** (`members.contains(generator)`). It does *not* check that anything compiles, and G29 freshness is a separate rule that this clause does not consult |
+| 3 | **One oracle runs in CI** | a named job in `.github/workflows/checks.yml`, on data pinned by SHA-256 in `tools/test-data.toml` | **the job name's presence only** — a text scan for `  <job>:` under `jobs:`. Not that it runs, not that it passes, not that it reports a number |
+| 4 | **Its design review is open with its agenda fixed** | `research_notes/<track>-M0 design review/README.md` | the file is readable. Its contents are not read |
+| 5 | **Its cross-track obligations are recorded** | one interlock table | the file is readable — §3 of this document. **All five tracks name this same file**, so the five clause-5 marks are one `stat`, not five |
 
 The table the rule reads is `tools/graph-rules.toml`'s `[[started]]`
 rows. A row is **checked** only when `claimed = true`; an unclaimed
@@ -76,6 +97,110 @@ and it fails unless all five clauses hold.
 What the rule does **not** check is whether the artefacts are any good.
 Clause 3 is the only one with a number in it, and that number is in the
 crate rather than in the rule. §2 gives each.
+
+---
+
+## 1a. What the twenty-five columns resolve to
+
+*Added 11 December 2026, from a reading of `started.rs` at `4971628`.
+No verdict in "The verdict, up front" changes. What changes is what a
+`+` is worth,
+and the claim — made in `m1-exit/README.md` and here — that
+"a regression in any of the twenty-five clauses fails CI".*
+
+Twenty-five columns is five tracks times five clauses. They are not
+twenty-five independent facts.
+
+| Clause | Columns | Distinct facts | Why |
+|---|:--:|:--:|---|
+| 1 crates | 5 | **5** | each track names a different crate list; checked against the resolved graph **and** a `tiers.toml` row |
+| 2 generator | 5 | **0** | no reachable independent failure — see below |
+| 3 oracle | 5 | **5** | five distinct job names (`tx-1`, `html5lib`, `wpt-layout`, `raster-ref`, `wycheproof`), each a string scan |
+| 4 review | 5 | **5** | five distinct paths, existence only |
+| 5 interlock | 5 | **1** | all five rows name `measurements/milestones/m0-starts/README.md` |
+| **total** | **25** | **16** | |
+
+**Clause 2 cannot fail on its own.** It checks
+`members.contains(generator)`. Every track's `generator` is also a
+member of its own `crates` list — `hg-fontgen` in TX's, `hg-htmlgen` in
+ST's, `hg-layout-num` in LY's, `hg-display-list` in GR's, `hg-net-wire`
+in NW's — and clause 1 requires every crate in that list to be a
+workspace member. So clause 1 passing *entails* clause 2 passing, and
+clause 2 can only fail in a tree where clause 1 has already failed. Five
+columns, no independent failure reachable in any of them. A pass with no
+reachable failure is not evidence, which is why they are counted as zero
+here rather than as five weak facts.
+
+**Clause 5 is one `stat`, reported five times — and this document's own
+twin already measured that.** `m1-exit/README.md` §6.1 records: *"removing
+`measurements/milestones/m0-starts/README.md` makes `hg-graph-lint
+--locked` exit 1 with one error per claimed track, naming clause 5."*
+Quoted as written, with no emphasis added. One file removed, **five
+findings**. That is the shared fact, already measured: it was recorded
+as proof the rule has teeth, without noticing that it also shows the
+five columns are one. Both readings are true. The twin is a good
+control, and the five columns are still one fact.
+
+**Of the sixteen, five test substance.** Only clause 1 looks past a name
+or a path: it resolves the cargo graph and requires a `tiers.toml` row.
+The other eleven are a string in a YAML file (5), a readable path (5),
+and a readable path shared by every track (1). §8.1a's prose asks for
+more than that at clauses 2, 3 and 4 — "compiles, checked in and fresh",
+"reporting a recorded result rather than merely exiting 0", "listing,
+item by item, what the M0 row says the review must fix together". The
+rule implements presence as a proxy for each. The proxy is a reasonable
+thing for a lint to check; calling it the clause is what this document
+got wrong.
+
+### 1a.1 What the fifteen presence-only columns rest on, and why it is being re-run
+
+Clauses 3, 4 and 5 — fifteen columns — were validated by a 50-agent
+sweep. **That sweep's evidence is not usable**, for two reasons recorded
+here rather than elsewhere, because a method note kept outside the
+document it qualifies is a note nobody reads:
+
+1. **The per-plant evidence files collided.** The agents wrote to a
+   shared scratchpad path, so later plants overwrote earlier ones. The
+   surviving files are not a sample of the sweep; they are whichever
+   agents finished last.
+2. **Six verdicts were wrong.** Six of the sweep's per-clause verdicts
+   did not match the tree they were taken against.
+
+Both faults are **carried from the sweep's own method notes, not
+re-derived here**; this document has not reopened the sweep's output,
+and with the per-plant files overwritten it could not. The figure six is
+theirs. What is established independently is narrower and is the reason
+the re-run is scheduled at all: the clauses those fifteen columns check
+are presence checks, which §1a establishes from `started.rs` directly.
+
+Neither fault touches clauses 1 and 2 (ten columns), whose ground is the
+resolved workspace graph and `tools/tiers.toml` read by `config.rs` and
+`started.rs` — not the sweep. Those ten stand on the code, and five of
+them carry information.
+
+### 1a.2 Pre-registration of the re-run
+
+*Committed before the re-run, so that the re-run cannot be read as having
+confirmed whatever it produces.* The re-run plants one removal at a time
+against a clean tree and records the findings the default lint
+(`tools/checks.sh`'s `graph` check, **not** `--started`) emits.
+
+**Expected, from `started.rs` at `4971628`:**
+
+| Plant | Expected findings | Expected text |
+|---|:--:|---|
+| delete one track's `review` document | **1** | that track, clause 4 |
+| rename one `oracle-job`'s job in `checks.yml` | **1** | that track, clause 3 |
+| delete `m0-starts/README.md` | **5** | one per claimed track, clause 5 |
+| remove one crate from the workspace | **≥1** | that track, clause 1; clause 2 **also** if the crate removed is that track's generator |
+| no plant (the twin) | **0** | `hg-graph-lint: clean` |
+| any plant intended to fail clause 2 **alone** | **not constructible** | clause 1 fails first; recorded as such, not as a pass |
+
+**This pre-registration is falsified** if any single-document plant
+yields a number other than the one above, if the clause-5 plant yields
+fewer than five, or if a clause-2-only plant turns out to be
+constructible after all. Any of those means §1a's accounting is wrong and
+this section is the thing to correct, not the table it qualifies.
 
 ---
 
@@ -442,6 +567,15 @@ or its review agenda, and none is satisfied by anything in §2.
 
 ## 5. What this document does not show
 
+- **It does not show that the twenty-five clauses are twenty-five
+  checks.** They are sixteen distinct facts, five of which test anything
+  beyond a name or a path being present; §1a is the accounting. Until 11
+  December 2026 this document and `m1-exit/README.md` both said a
+  regression in any of the twenty-five would fail CI, and both named
+  `hg-graph-lint --started` — a report that always exits 0 — as the thing
+  that would fail it. The gate is the default lint inside the `graph`
+  check. The verdicts did not change; the warrant for them is narrower
+  than it was written.
 - **It does not show that M1 exits.** Clause 4 of seven now holds; the
   other six were checked against `d11deee` in
   `measurements/milestones/m1-exit/README.md`, and that document's §6.5
