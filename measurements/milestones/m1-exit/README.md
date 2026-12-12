@@ -257,8 +257,10 @@ Clause 4 now holds, and the way it moved is worth stating: at
 `d11deee` it could not be settled at all, because five milestones were
 to "start" and nothing said what starting is. It was not met by
 redefining it downwards — the definition turns on artefacts that exist
-and are checked, and each of the twenty-five clauses is a thing that
-can break and fail CI tomorrow.
+and are checked, and each of the sixteen distinct facts those
+twenty-five columns resolve to is a thing that can break and fail CI
+tomorrow. Five of the sixteen test anything beyond a name or a path
+being present; §1a of `m0-starts` is the accounting.
 
 None of the five tracks is near its own exit. `m0-starts` §4 is the
 distance, and four of the five M0 rows name a human role as a
@@ -362,7 +364,8 @@ record of what was asked is part of the evidence.**
    one of them is the owner's:
    - **Work: none left for the clause.** All five tracks satisfy all
      five clauses and all five are claimed, so the clause holds and a
-     regression in any of the twenty-five fails CI.
+     regression fails CI in the sixteen distinct facts those
+     twenty-five columns resolve to.
      `measurements/milestones/m0-starts/` §4 is the distance from
      *starting* to each M0's own exit, which is a different thing and
      a much longer one.
