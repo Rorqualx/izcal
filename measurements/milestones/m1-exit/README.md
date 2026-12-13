@@ -35,10 +35,17 @@ and the one question that could have blocked it is settled:
   `d11deee` none of the twenty crates those five milestones name
   existed, and the clause could not have been settled either way,
   because the row never said what "start" means. **It does now**:
-  Stage 1 §8.1a defines it in five clauses, `hg-graph-lint --started`
-  evaluates them, and **all five tracks satisfy all five clauses**.
-  Each is `claimed = true`, so a regression in any of the twenty-five
-  fails CI. The evidence is `measurements/milestones/m0-starts/`.
+  Stage 1 §8.1a defines it in five clauses, `crates/hg-graph-lint`'s
+  `started` rule evaluates them inside the `graph` check, and **all five
+  tracks satisfy all five clauses**. Each is `claimed = true`, so a
+  regression fails CI — in the **sixteen distinct facts** those
+  twenty-five columns resolve to, five of which test anything beyond a
+  name or a path being present. The evidence is
+  `measurements/milestones/m0-starts/`, and its §1a is the accounting.
+  *(Corrected 11 December 2026: this said `hg-graph-lint --started`
+  evaluates them and that a regression in any of the twenty-five fails
+  CI. `--started` always exits 0 and is a report, not a gate; §6.1 below
+  had it right all along.)*
 
   What this does **not** say is that any M0 is near its exit. Four of
   the five M0 rows name a human role as a precondition and all four
@@ -241,7 +248,7 @@ a defect; §4 carries it.
 | 1 | Process logic starts under both substrates: libraries whose entry function takes a `Substrate`; shipping `hg-*-main` link only `hg-substrate-os`; only the simulation binary and `hg-replay-main` link `hg-substrate-sim`; the graph lint enforces it | **PASS** | §1.1's table; `hg-graph-lint` clean on three triples; `hg-replay-main` not yet built (DevTools G12), which the list tolerates |
 | 2 | An IPC round trip runs in simulation with fault injection | **PASS** | `hg-dst run dst-smoke -- --ipc`, 39 seeds, 39 passed: a renderer launched with channels announces `ready`, then 200 `ping`/`pong` rounds at seeded delays through typed endpoints, under the fault plan's delay, reorder, drop, crash and commit-failure streams. The twin: `--bug` plants a refused-post assumption and DST finds it on **9 of 39 seeds**, groups them under one signature and prints a replay command |
 | 3 | JS-M0's decision-point probe passes on the reference interpreter and `hg-heap` | **PASS** | §3, item 10: 1,000 runs of a seed give one hash on macOS, Linux and Windows, re-measured at this commit |
-| 4 | ST-M0, TX-M0, LY-M0, GR-M0 and NW-M0 start | **PASS** (was OPEN, unmeasurable) | At `d11deee`: none of `hg-htmlgen`, `hg-cssgen`, `hg-style-reference`, `hg-encoding`, `hg-url`, `hg-fontgen`, `hg-ucd`, `hg-unicode`, `hg-layout`, `hg-layout-num`, `hg-layout-reference`, `hg-box-tree`, `hg-raster`, `hg-gpu-hal`, `hg-display-list`, `hg-net-wire`, `hg-netsim`, `hg-crypto` or `hg-tls` existed, and the clause had no definition to be measured against. At `7626299`: Stage 1 §8.1a defines "start" in five clauses; `cargo run -p hg-graph-lint -- --started` reports **TX-M0 5/5, ST-M0 5/5, LY-M0 5/5, GR-M0 5/5, NW-M0 5/5**. All five are `claimed = true` in `tools/graph-rules.toml`, so a regression in any of the twenty-five clauses fails CI. Evidence: `measurements/milestones/m0-starts/README.md` |
+| 4 | ST-M0, TX-M0, LY-M0, GR-M0 and NW-M0 start | **PASS** (was OPEN, unmeasurable) | At `d11deee`: none of `hg-htmlgen`, `hg-cssgen`, `hg-style-reference`, `hg-encoding`, `hg-url`, `hg-fontgen`, `hg-ucd`, `hg-unicode`, `hg-layout`, `hg-layout-num`, `hg-layout-reference`, `hg-box-tree`, `hg-raster`, `hg-gpu-hal`, `hg-display-list`, `hg-net-wire`, `hg-netsim`, `hg-crypto` or `hg-tls` existed, and the clause had no definition to be measured against. At `7626299`: Stage 1 §8.1a defines "start" in five clauses; `cargo run -p hg-graph-lint -- --started` reports **TX-M0 5/5, ST-M0 5/5, LY-M0 5/5, GR-M0 5/5, NW-M0 5/5**. All five are `claimed = true` in `tools/graph-rules.toml`. The **gate** is the default lint in the `graph` check in `tools/checks.sh`, not the `--started` report quoted here, which always exits 0; a regression fails CI in the **sixteen distinct facts** the twenty-five columns resolve to. Evidence: `measurements/milestones/m0-starts/README.md`, §1a for the accounting. *(Corrected 11 December 2026: this row said a regression in any of the twenty-five clauses fails CI, and cited the report as the mechanism.)* |
 | 5 | Recordings carry the engine build ID, the data versions and the decision-point log | **PASS** | `hg_types::recording`: `build_id: u64`, `data_versions: Vec<DataVersion>`, `decision_log: Option<DecisionLogRef>`, the last holding the trace hash and entry count of the one ordered log that carries the scheduler's decisions **and** every decision point a process records (JS-D15). `World::recording_header` fills it from `st.trace.hash()` and `st.trace.entries()`, so it carries the real log rather than a placeholder. The probe's **`trace=`** hash covers that log, because each GC completion is a trace line, and it is identical on all three OSes in §3's table — so the field is populated and agreeing, not merely present. (The probe's `state=` hash is the separate one: the heap's address-independent digest, every deref result, every cleanup call and the cycle count.) |
 | 6 | Q-CS-1 is answered at M1's exit | **PASS (this document)** | §1 |
 | 7 | SH-M0 is a gate **before M2** | n/a to M1 | The clause names M2, not M1's exit |
@@ -250,8 +257,10 @@ Clause 4 now holds, and the way it moved is worth stating: at
 `d11deee` it could not be settled at all, because five milestones were
 to "start" and nothing said what starting is. It was not met by
 redefining it downwards — the definition turns on artefacts that exist
-and are checked, and each of the twenty-five clauses is a thing that
-can break and fail CI tomorrow.
+and are checked, and each of the sixteen distinct facts those
+twenty-five columns resolve to is a thing that can break and fail CI
+tomorrow. Five of the sixteen test anything beyond a name or a path
+being present; §1a of `m0-starts` is the accounting.
 
 None of the five tracks is near its own exit. `m0-starts` §4 is the
 distance, and four of the five M0 rows name a human role as a
@@ -355,7 +364,8 @@ record of what was asked is part of the evidence.**
    one of them is the owner's:
    - **Work: none left for the clause.** All five tracks satisfy all
      five clauses and all five are claimed, so the clause holds and a
-     regression in any of the twenty-five fails CI.
+     regression fails CI in the sixteen distinct facts those
+     twenty-five columns resolve to.
      `measurements/milestones/m0-starts/` §4 is the distance from
      *starting* to each M0's own exit, which is a different thing and
      a much longer one.
