@@ -415,7 +415,7 @@ jobs:
         run: |
           commit=$(awk '/^\[wpt-css2\]$/ { f = 1; next } /^\[/ { f = 0 } f && $1 == "commit" { v = $0; sub(/^[^=]*= *"/, "", v); sub(/" *$/, "", v); print v; exit }' tools/test-data.toml)
           if [ -z "$commit" ]; then
-            echo "::error::could not extract [wpt-css2]'s commit from tools/test-data.toml -- refusing to cache on a silently-constant key" >&2
+            echo "::error::could not extract [wpt-css2]'s commit from tools/test-data.toml -- refusing to cache on a silently-constant key"
             exit 1
           fi
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
