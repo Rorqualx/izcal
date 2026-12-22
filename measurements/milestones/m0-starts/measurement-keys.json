@@ -1,0 +1,20 @@
+{
+  "note": "Measurement keys for the records in README.md, friction #16. Each record declares the repo paths its measurement reads; `tools/measurement-cache.py --check` recomputes `git rev-parse <commit>:<path>` per declared path and reports HIT, MISS or STALE. A declaration of the form <path>#<table> keys one input SET inside a file, which is required rather than tidy: see the tool's header for the measured reason. JSON and not TOML because this file is machine-written and Python's standard library has no TOML writer; a hand-rolled one would be more code than the keys it stores.",
+  "records": [
+    {
+      "commit": "7a52ac1191a5dc351dda20365bb1d2927f50af65",
+      "id": "tx-1-oracle",
+      "inputs": {
+        "crates/hg-ucd": "fe9b0297ed11993cfaf766fb9082e5b12b446847",
+        "crates/hg-unicode": "7c73aa1fab825cd8d1b1a99670433358fa6d10e7",
+        "crates/hg-unicode-build": "b7b004b9ecb9a6b08dfdfac44ff2c75ed0e3a2fa",
+        "tools/test-data.toml#unicode-ucd": "742c3ff875c38554446eefc74cfc7a19b6ac2a05b96a48c1ab7ebfd5e02edb16"
+      },
+      "keyed_date": "2026-12-18",
+      "keyed_host": "HueyTheSixth.local",
+      "measurement": "measurements/milestones/m0-starts/README.md",
+      "section": "2.1 TX-M0 - What the oracle reported",
+      "verdict": "hg-unicode: IdnaTestV2 6394 rows (2 skipped for an unpaired surrogate), 19182 checks, 0 differences; TX-1 NormalizationTest: 403420 checks over 20171 lines, 0 failed; TX-1 invariance: 1094910 code points outside @Part1, 0 changed. Recorded 13 November 2026, README.md section 2.1; permanent anchor #94 (7a52ac1)."
+    }
+  ]
+}
