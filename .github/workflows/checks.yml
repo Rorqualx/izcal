@@ -393,6 +393,38 @@ jobs:
         with:
           persist-credentials: false
 
+      # WPT's archive is the largest tools/fetch-test-data.sh ever downloads
+      # (the whole web-platform-tests/wpt tarball, unpacked down to one
+      # directory by `paths` -- but fetched in full every time: `paths`
+      # restricts unpacking, not the download). With nothing persisting
+      # $IZCAL_TEST_DATA across runs, every PR re-asked codeload for it from
+      # scratch, which is what kept a transient rate limit engaged for over
+      # a day (friction #623). [wpt-css2] declares `tree_sha256`, so the
+      # cached archive's own pin check (fetch-test-data.sh:273) accepts it
+      # without re-verifying the archive hash GitHub is free to change.
+      #
+      # Keyed on THIS SET's own pinned commit, not the whole TOML file:
+      # tools/test-data.toml holds 17 independently-versioned sets, and
+      # whole-file hashFiles() keying evicts this entry whenever any OTHER
+      # set is edited, forcing a fresh fetch of the largest archive on
+      # GitHub for a change that never touched wpt-css2 -- the defect
+      # friction #16 was filed for and fixed by keying per declared input
+      # set rather than per file.
+      - name: This set's own pinned commit, for the cache key
+        id: wpt-css2-pin
+        run: |
+          commit=$(awk '/^\[wpt-css2\]$/ { f = 1; next } /^\[/ { f = 0 } f && $1 == "commit" { v = $0; sub(/^[^=]*= *"/, "", v); sub(/" *$/, "", v); print v; exit }' tools/test-data.toml)
+          if [ -z "$commit" ]; then
+            echo "::error::could not extract [wpt-css2]'s commit from tools/test-data.toml -- refusing to cache on a silently-constant key"
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@1bd1e32a3bdc45362d1e726936510720a7c30a57 # v4.2.0
+        with:
+          path: ~/.cache/izcal/test-data/archives/wpt-css2-*
+          key: wpt-css2-${{ steps.wpt-css2-pin.outputs.commit }}
+
       - name: Fetch WPT's css/CSS2 suite
         run: tools/fetch-test-data.sh wpt-css2
 
