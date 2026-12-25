@@ -38,6 +38,13 @@ fn cc10_the_planted_leak_is_found() {
         m.early.min,
         m.late.min
     );
+    println!(
+        "timing cc10: plant early {} ns, late {} ns, noise {} ns, ratio {:.1}",
+        m.early.min,
+        m.late.min,
+        m.noise,
+        m.ratio()
+    );
 }
 
 /// The twin: the constant-time comparison does not look
@@ -59,6 +66,18 @@ fn cc11_the_constant_time_comparison_is_not() {
          this machine discriminates nothing: ratio {:.1}",
         control.ratio()
     );
+    // Printed on the passing path too, and before ct::eq is measured, so a
+    // green run keeps the numbers a red one would have shown. The control's
+    // ratio is the one that reads a failure: a compressed control beside a
+    // ct::eq near the line points at a contended agent, a healthy control
+    // beside it at the comparison itself.
+    println!(
+        "timing cc11: control early {} ns, late {} ns, noise {} ns, ratio {:.1}",
+        control.early.min,
+        control.late.min,
+        control.noise,
+        control.ratio()
+    );
     let (m, leaks) = timing::majority(hg_crypto::ct::eq, LEN, ROUNDS, 3);
     assert!(
         !leaks,
@@ -66,6 +85,13 @@ fn cc11_the_constant_time_comparison_is_not() {
          in a majority of runs",
         m.early.min,
         m.late.min,
+        m.ratio()
+    );
+    println!(
+        "timing cc11: ct::eq early {} ns, late {} ns, noise {} ns, ratio {:.4}",
+        m.early.min,
+        m.late.min,
+        m.noise,
         m.ratio()
     );
 }
