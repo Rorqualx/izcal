@@ -272,6 +272,106 @@ if ! skipped gatecover; then
   fi
 fi
 
+# --- wptcachekey: the WPT archive cache keys on wpt-css2's own pin -----------
+# friction #623. The wpt-css2 cache entry exists because codeload 429s on the
+# whole web-platform-tests tarball, and friction #16 is the defect it must not
+# bring back: a key computed from the whole of tools/test-data.toml evicts this
+# ~100 MB archive whenever any other set is edited, forcing a fresh fetch of
+# the largest archive on GitHub for a change that never touched it. So the step
+# `wpt-css2-pin` reads THIS set's own commit and refuses an empty one -- a
+# silently-constant key is the failure that stays green while serving a stale
+# archive for ever.
+#
+# THIS CHECK DOES NOT READ THE WORKFLOW AS YAML. Three earlier rounds of it did,
+# lifting the step's `run:` block with awk, and thirteen defects came out of
+# that one decision -- keys that pass while never hitting, reds about a cargo
+# cache in another job, controls that stopped applying when the key was quoted,
+# and a lifter that `run: |-` made step over the real block and EXECUTE the
+# cargo one. Every one was a consequence of interpreting a moving file with a
+# line matcher, so the interpretation is gone.
+#
+# Instead: tools/wpt-css2-cache.frozen holds the two blocks verbatim, and this
+# check asserts those exact lines occur exactly ONCE in the workflow. Any edit
+# to them -- right or wrong -- turns it red with one message, because this
+# check cannot tell a good change from a bad one and should not pretend to. A
+# false red here is the intended question: change the frozen copy with it.
+# The stored copy of the step's script is then RUN against four fixtures, so
+# the frozen text is not merely identical but still does its job.
+if ! skipped wptcachekey; then
+  wf=.github/workflows/checks.yml
+  toml=tools/test-data.toml
+  frozen=tools/wpt-css2-cache.frozen
+  if [ ! -f "$wf" ] || [ ! -f "$toml" ] || [ ! -f "$frozen" ]; then
+    ok "wptcachekey (no workflow, test-data.toml or frozen copy)"
+  else
+    bad=""
+    hits=$(awk '
+      NR == FNR { want[FNR] = $0; n = FNR; next }
+                { line[FNR] = $0 }
+      END {
+        for (i = 1; i + n - 1 <= FNR; i++) {
+          same = 1
+          for (j = 1; j <= n; j++) if (line[i + j - 1] != want[j]) { same = 0; break }
+          if (same) hits++
+        }
+        print hits + 0
+      }' "$frozen" "$wf")
+    if [ "$hits" != 1 ]; then
+      bad="the cache key of the wpt archive was changed: $frozen's lines occur $hits times in $wf, want exactly 1. Read friction #623 and #16 -- a constant key serves a stale archive for ever, and a whole-file or per-run key downloads ~100 MB every run -- then change $frozen with it."
+    else
+      tmp=$(mktemp -d) || tmp=./.wptcachekey.$$
+      mkdir -p "$tmp"
+      sed -n '/^        run: |$/,/^$/p' "$frozen" | sed '1d; s/^          //; /^$/d' > "$tmp/step.sh"
+      step=$(cd "$tmp" && pwd)/step.sh
+      if [ ! -s "$step" ] || ! grep -q 'wpt-css2' "$step"; then
+        bad="the stored step script came out empty from $frozen, so the fixtures below would prove nothing"
+      else
+        run_step() {  # $1 = fixture dir; prints the commit, returns the script's own status
+          ( cd "$1" && : > out && GITHUB_OUTPUT=out sh "$step" >log 2>&1 )
+          rc=$?
+          sed -n 's/^commit=//p' "$1/out"
+          return $rc
+        }
+        want=$(sed -n '/^\[wpt-css2\]$/,/^\[/ s/^[[:space:]]*commit[[:space:]]*=[[:space:]]*"\([0-9a-f][0-9a-f]*\)".*/\1/p' "$toml" | head -1)
+        # (a) the stored step and sed agree on the real file
+        mkdir -p "$tmp/real/tools" && cp "$toml" "$tmp/real/tools/test-data.toml"
+        got=$(run_step "$tmp/real"); rc=$?
+        { [ "$got" = "$want" ] && [ "$rc" = 0 ]; } || bad="$bad${bad:+
+}on the real $toml the stored step gave '$got' and exited $rc; sed reads '$want'"
+        # (b) no commit: it must print NOTHING *and* exit non-zero. Printing
+        #     nothing is not enough -- a guard that echoes its error and drops
+        #     the `exit 1` lets the job carry on with a constant key.
+        mkdir -p "$tmp/nocommit/tools"
+        sed '/^\[wpt-css2\]$/,/^\[/ s/^\([[:space:]]*commit[[:space:]]*=\)/#\1/' "$toml" > "$tmp/nocommit/tools/test-data.toml"
+        got=$(run_step "$tmp/nocommit"); rc=$?
+        { [ -z "$got" ] && [ "$rc" != 0 ]; } || bad="$bad${bad:+
+}with [wpt-css2]'s commit commented out the stored step gave '$got' and exited $rc; it must print nothing AND fail"
+        # (c) friction #16: another set's edit must not move this key
+        mkdir -p "$tmp/other/tools"
+        { printf '[zzz-probe-before]\ncommit = "%s"\n\n' 0000000000000000000000000000000000000000
+          cat "$toml"
+          printf '\n[zzz-probe-after]\ncommit = "%s"\n' 1111111111111111111111111111111111111111
+        } > "$tmp/other/tools/test-data.toml"
+        [ "$(run_step "$tmp/other")" = "$want" ] || bad="$bad${bad:+
+}another set's commit changed this key -- it is keyed on the file, not on [wpt-css2] (friction #16)"
+        # (d) and this set's own edit must
+        mkdir -p "$tmp/moved/tools"
+        sed "s/$want/2222222222222222222222222222222222222222/" "$toml" > "$tmp/moved/tools/test-data.toml"
+        [ "$(run_step "$tmp/moved")" != "$want" ] || bad="$bad${bad:+
+}[wpt-css2]'s own commit changed and the key did not -- the key is constant"
+      fi
+      rm -rf "$tmp"
+    fi
+    if [ -n "$bad" ]; then
+      fail wptcachekey
+      echo "$bad" | indent
+    else
+      ok "wptcachekey (the frozen blocks occur once, and the stored step keys on ${want%"${want#????????}"}... and fails on an empty pin)"
+    fi
+  fi
+fi
+
+
 # --- refusals: the code the compiler must refuse, still refused ---------------
 # `hg-heap`'s soundness rests on what its types make unsayable (JS-D18,
 # CS-TY-10): a `Gc` cannot cross a GC point, a `Root` cannot leave its
