@@ -297,14 +297,39 @@ fi
 # false red here is the intended question: change the frozen copy with it.
 # The stored copy of the step's script is then RUN against four fixtures, so
 # the frozen text is not merely identical but still does its job.
+#
+# WHAT THIS CHECK DOES NOT JUDGE, and does not pretend to. It does not judge a
+# change made in BOTH the workflow and this frozen copy -- which is the natural
+# answer to its own red message -- so a key moved to github.run_id, to
+# hashFiles() or to a literal in both files passes; the message names #623 and
+# #16 because a human has to make that call. It does not judge a field added
+# AFTER the block at the step's own indent (`if: false`,
+# `continue-on-error: true`, or a `restore-keys:` that joins the same `with:`
+# map), nor a second actions/cache step on the same path placed after it.
+# A BLANK LINE DOES NOT END A YAML MAPPING: the blank the frozen copy ends with
+# makes a field inserted directly UNDER the `key:` line red, and that is all it
+# does -- it is not a bound on the step, and an earlier version of this comment's
+# commit message said it was. Those edits are deliberate and are the operator's
+# to accept; this check guards the two blocks against drift, not the reviewer
+# against a decision.
 if ! skipped wptcachekey; then
   wf=.github/workflows/checks.yml
   toml=tools/test-data.toml
   frozen=tools/wpt-css2-cache.frozen
-  if [ ! -f "$wf" ] || [ ! -f "$toml" ] || [ ! -f "$frozen" ]; then
-    ok "wptcachekey (no workflow, test-data.toml or frozen copy)"
+  if [ ! -f "$wf" ]; then
+    ok "wptcachekey (no workflow)"
   else
     bad=""
+    # A MISSING FROZEN COPY IS NOT A REASON TO PASS. These two used to share
+    # the "nothing to check" branch with a missing workflow, so deleting or
+    # renaming the file this check compares the workflow against turned the
+    # check green -- a false green reachable with `git rm`, which disables the
+    # whole guard and reports that all is well. With the workflow present,
+    # both must be here or this check cannot speak.
+    [ -f "$frozen" ] || bad="$frozen is missing while $wf is here, and it is the copy this check compares the workflow against -- without it nothing is guarded. Restore it from the wpt-css2-pin step and the actions/cache step in $wf, or remove those blocks and this check together."
+    [ -f "$toml" ] || bad="$bad${bad:+
+}$toml is missing while $wf is here, and the stored step reads it, so the fixtures cannot run."
+    if [ -z "$bad" ]; then
     hits=$(awk '
       NR == FNR { want[FNR] = $0; n = FNR; next }
                 { line[FNR] = $0 }
@@ -361,6 +386,7 @@ if ! skipped wptcachekey; then
 }[wpt-css2]'s own commit changed and the key did not -- the key is constant"
       fi
       rm -rf "$tmp"
+      fi
     fi
     if [ -n "$bad" ]; then
       fail wptcachekey
