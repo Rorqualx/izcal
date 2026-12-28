@@ -202,6 +202,12 @@ fewer than five, or if a clause-2-only plant turns out to be
 constructible after all. Any of those means §1a's accounting is wrong and
 this section is the thing to correct, not the table it qualifies.
 
+Re-run made 26 December 2026 against `origin/main` `57b7da7`
+(`started.rs` byte-identical to the pin `4971628`): the six
+pre-registered rows were each scored and each matched (1 / 1 / 5 / ≥1 /
+0 / clause-2-alone not constructible); outputs are in friction #734's
+amendment of that date.
+
 ---
 
 ## 2. Per track
